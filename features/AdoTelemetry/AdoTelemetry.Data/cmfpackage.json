@@ -1,0 +1,26 @@
+{
+  "packageId": "Cmf.Community.AdoTelemetry.Data",
+  "version": "11230.0.1",
+  "description": "Azure DevOps telemetry event definitions",
+  "packageType": "Data",
+  "isInstallable": true,
+  "isUniqueInstall": true,
+  "contentToPack": [
+    {
+      "source": "DEEs/*",
+      "target": "DeeRules",
+      "ignoreFiles": ["../.cmfpackageignore"],
+      "contentType": "DEE"
+    },
+    {
+      "source": "DEEs/ProcessRules/$(version)/Before/*",
+      "target": "DeeRules/ProcessRules/$(version)/Before/",
+      "contentType": "ProcessRulesPre"
+    },
+    {
+      "source": "MasterData/$(version)/*",
+      "target": "MasterData/$(version)/",
+      "contentType": "MasterData"
+    }
+  ]
+}

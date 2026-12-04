@@ -1,0 +1,21 @@
+{
+  "packageId": "Cmf.Community.AdoTelemetry.ExportedObjects",
+  "version": "11230.0.1",
+  "description": "Azure DevOps telemetry datasets",
+  "packageType": "ExportedObjects",
+  "isInstallable": true,
+  "isUniqueInstall": true,
+  "dependencies": [
+    {
+      "id": "Cmf.Community.AdoTelemetry.Data",
+      "version": "11230.0.1"
+    }
+  ],
+  "contentToPack": [
+    {
+      "source": "ExportedObjects/$(version)/*",
+      "target": "ExportedObjects",
+      "contentType": "ExportedObjects"
+    }
+  ]
+}

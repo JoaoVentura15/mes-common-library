@@ -1,0 +1,12 @@
+{
+  "packageId": "Cmf.Community.AdoTelemetry.Grafana",
+  "version": "11230.0.1",
+  "description": "Azure DevOps telemetry dashboards",
+  "packageType": "Grafana",
+  "contentToPack": [
+    {
+      "source": "$(version)/*",
+      "target": ""
+    }
+  ]
+}
