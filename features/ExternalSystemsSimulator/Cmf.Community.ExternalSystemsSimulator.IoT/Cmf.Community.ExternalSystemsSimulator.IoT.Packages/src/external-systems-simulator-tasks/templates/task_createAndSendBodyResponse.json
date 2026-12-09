@@ -6,7 +6,7 @@
       "displayName": "Create And Send Body Response",
       "iconClass": "icon-core-tasks-connect-iot-lg-logmessage",
       "isProtocol": true,
-      "isController": true,
+      "isController": false,
       "lifecycle": "Experimental",
       "lifecycleMessage": "",
       "dependsOnScope": [
