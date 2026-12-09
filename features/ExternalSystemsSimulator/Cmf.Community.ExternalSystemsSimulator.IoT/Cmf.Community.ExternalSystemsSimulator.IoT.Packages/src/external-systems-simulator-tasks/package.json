@@ -1,6 +1,6 @@
 {
   "name": "@criticalmanufacturing/connect-iot-external-systems-simulator-tasks",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "description": "Generated Task Library package",
   "main": "src/index.js",
   "typings": "src/index",
