@@ -52,9 +52,13 @@
   "criticalManufacturing": {
     "tasksLibrary": {
       "displayName": " External Systems Simulator Tasks",
-      "dependsOnScope": ["ConnectIoT"],
-      "mandatoryForScope": ["ConnectIoT"],
-      "dependsOnProtocol": [],
+      "dependsOnScope": [
+        "ConnectIoT"
+      ],
+      "mandatoryForScope": [],
+      "dependsOnProtocol": [
+        "@criticalmanufacturing/connect-iot-driver-restserver"
+      ],
       "mandatoryForProtocol": [],
       "metadata": {
         "converters": [],
