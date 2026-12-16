@@ -8,7 +8,14 @@
   "dependencies": [
     {
       "id": "Cmf.Community.ExternalSystemsSimulator.IoT.Data",
-      "version": "11361.0.0"
+      "version":  "11361.0.0"
     }
-  ]
+  ],
+  "contentToPack": [
+    {
+      "source": ".keep",
+      "target": ""
+    }
+  ],
+  "dfPackageType": "Generic"
 }
