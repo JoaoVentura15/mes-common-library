@@ -8,7 +8,6 @@ using Cmf.MessageBus.Client;
 using Cmf.MessageBus.Messages;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
-using Settings;
 using Action = Cmf.Community.ExternalSystemsSimulator.Tests.Utilities.Model.Actions.Action;
 
 namespace Cmf.Community.ExternalSystemsSimulator.Tests.Utilities;
@@ -31,6 +30,8 @@ public class SimulatorCommon
     private static DateTime s_runningConfigLastRefreshed = DateTime.MinValue;
     private static TimeSpan s_runningConfigRefreshInterval = TimeSpan.FromMinutes(2);
 
+    private static TransportConfig? s_messageBusTransportConfiguration { get; set; }
+
     public static Transport MessageBus
     {
         get
@@ -40,12 +41,25 @@ public class SimulatorCommon
                 return s_messageBus;
             }
 
-            s_messageBus = new Transport(BaseContext.GetMessageBusTransportConfiguration());
+            if (s_messageBusTransportConfiguration is null) { 
+                throw new InvalidOperationException("MessageBus transport configuration is not set. Please call ConfigureMessageBusConnection before using Simulator Utilities.");
+            }
+
+            s_messageBus = new Transport(s_messageBusTransportConfiguration);
             s_messageBus.Start();
             return s_messageBus;
         }
     }
     
+    /// <summary>
+    /// Sets the message bus transport configuration.
+    /// </summary>
+    /// <param name="config">Transport configuration to apply to the message bus connection.</param>
+    public static void ConfigureMessageBusConnection(TransportConfig config)
+    {
+        s_messageBusTransportConfiguration = config;
+    }     
+
     /// <summary>
     /// Configures the refresh interval for the RunningConfig.
     /// Setting this property will also trigger a refresh of the RunningConfig
