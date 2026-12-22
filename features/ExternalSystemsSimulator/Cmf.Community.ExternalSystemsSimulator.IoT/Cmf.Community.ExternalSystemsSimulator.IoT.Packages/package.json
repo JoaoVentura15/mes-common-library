@@ -2,7 +2,7 @@
   "name": "connect-iot-custom-root",
   "private": true,
   "packageId": "Cmf.Community.ExternalSystemsSimulator.IoT.Packages",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
     "build": "npm run build -ws --if-present",
     "build:test:cover": "npm run build:test:cover -ws --if-present",
