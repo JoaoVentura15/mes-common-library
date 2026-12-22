@@ -8,3 +8,9 @@ export { GetEventDataTask } from "./tasks/getEventData/getEventData.task";
 
 export { CreateAndSendBodyResponseTask } from "./tasks/createAndSendBodyResponse/createAndSendBodyResponse.task";
 
+export { RetrieveSimulatorConfigsTask } from "./tasks/retrieveSimulatorConfigs/retrieveSimulatorConfigs.task";
+
+export { ConfigureSimulatorTask } from "./tasks/configureSimulator/configureSimulator.task";
+
+export { CleanConfigurationTask } from "./tasks/cleanConfiguration/cleanConfiguration.task";
+
