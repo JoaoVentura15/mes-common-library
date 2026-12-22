@@ -1,4 +1,8 @@
 import { Task, System, TaskBase } from "@criticalmanufacturing/connect-iot-controller-engine";
+import { MessageBusCallback } from "@criticalmanufacturing/connect-iot-controller-engine/dist/types/communication/messageBus";
+import { RunningConfig } from "../../common/model/RunningConfig";
+import { EndpointConfig } from "../../common/model/EndpointConfig";
+import { StoredObject, StoredObjectList, StoredObjectStore } from "../../common/model/StoredObject";
 
 /** Default values for settings */
 export const SETTINGS_DEFAULTS: ConfigureSimulatorSettings = {
@@ -69,10 +73,59 @@ private _configureEndpointCallback = this.configureEndpoint();
     /** Initialize this task, register any event handler, etc */
     public override async onInit(): Promise<void> {
         this.sanitizeSettings(SETTINGS_DEFAULTS);
+
+        StoredObjectStore.Initialize(this._dataStore);
+        
+        this._messageBus.subscribe("ExternalSystemsSimulator.Configure", await this._configureSimulatorCallback);
+        this._messageBus.subscribe("ExternalSystemsSimulator.Configure.>", await this._configureEndpointCallback);        
     }
 
     /** Cleanup internal data, unregister any event handler, etc */
     public override async onDestroy(): Promise<void> {
+        this._messageBus.unsubscribe("ExternalSystemsSimulator.Configure", await this._configureSimulatorCallback);
+        this._messageBus.unsubscribe("ExternalSystemsSimulator.Configure.>", await this._configureEndpointCallback);        
+    }
+
+    public async configureSimulator(): Promise<MessageBusCallback<any>> {
+        return async (subject, newRunningConfig, reply) => {
+            this._logger.info(`Received message on subject: ${subject} with data: ${JSON.stringify(newRunningConfig)}`);
+
+            let currentRunningConfig = await RunningConfig.Retrieve();
+                        
+            if(newRunningConfig.DefaultResponseBody){
+                currentRunningConfig.DefaultResponseBody = newRunningConfig.DefaultResponseBody;
+            }
+            if(newRunningConfig.DefaultStatusCode){
+                currentRunningConfig.DefaultStatusCode = newRunningConfig.DefaultStatusCode;
+            }
+            if(newRunningConfig.RunningMode){
+                currentRunningConfig.RunningMode = newRunningConfig.RunningMode;
+            }
+
+            await currentRunningConfig?.Store();
+            
+            reply({ content: currentRunningConfig });
+        };
+    }
+
+    public async configureEndpoint(): Promise<MessageBusCallback<any>> {
+        return async (subject, configuration, reply) => {
+              this._logger.info(`Received message on subject: ${subject} with data: ${JSON.stringify(configuration)}`);
+
+            let runningConfig = await EndpointConfig.Retrieve(subject);
+            
+            this._logger.debug(`Got ${subject} with data ${JSON.stringify(runningConfig)}`);
+
+            if(!runningConfig){
+                runningConfig = new StoredObjectList<EndpointConfig>();          
+            }
+
+            runningConfig.push(configuration);
+            await runningConfig.Store(subject);
+          
+            this._logger.debug(`Storing ${subject} with data ${JSON.stringify(configuration)}`);
+            reply({ content: runningConfig });
+        };
     }
 }
 

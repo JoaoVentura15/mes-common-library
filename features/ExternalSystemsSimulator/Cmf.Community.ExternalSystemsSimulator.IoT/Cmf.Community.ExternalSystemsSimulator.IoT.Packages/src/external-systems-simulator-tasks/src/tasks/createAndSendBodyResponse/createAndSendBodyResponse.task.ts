@@ -65,12 +65,12 @@ export class CreateAndSendBodyResponseTask extends TaskBase implements CreateAnd
         if (changes["activate"]) {
   
             var endpointConfig: EndpointConfig = this.runningEndpointConfig as EndpointConfig;
-            var currentRunningConfig : RunningConfig = await this._dataStore.retrieve("RunningConfig", undefined) ?? new RunningConfig();
+            var currentRunningConfig : RunningConfig = await RunningConfig.Retrieve();
             
             var subject: string = this.subject;
             var statSubject = subject+"Stat";    
 
-            var currentEndpointStat: EndpointStatistic[] = await this._dataStore.retrieve(statSubject, undefined) ?? [];
+            var currentEndpointStat = await EndpointStatistic.Retrieve(statSubject);
             this._logger.info("Current Stat Data " + JSON.stringify(currentEndpointStat));
             
             var statistic = new EndpointStatistic();
@@ -78,11 +78,13 @@ export class CreateAndSendBodyResponseTask extends TaskBase implements CreateAnd
             if(this.Error){
                 statistic.Error = this.Error;
                 statistic.StatusCodeSent = 500;          
+                
                 if(currentRunningConfig.RunningMode != RunningMode.NoStatistics){
                     currentEndpointStat.push(statistic)
                 }
-                
-                await this._dataStore.store(statSubject, currentEndpointStat, DataStoreLocation.Persistent);
+
+                await currentEndpointStat.Store(statSubject);
+
                 try {
                     await this.sendReplyAsync(this.requestId, this.Error, 500);
                     this.success.emit(true);
@@ -118,7 +120,7 @@ export class CreateAndSendBodyResponseTask extends TaskBase implements CreateAnd
             statistic.ReplySent = InterpolationUtilities.interpolateObject(statistic.ReplySent, statistic.ReceivedBody);
 
             currentEndpointStat.push(statistic)
-            await this._dataStore.store(statSubject, currentEndpointStat, DataStoreLocation.Persistent);
+            await currentEndpointStat.Store(statSubject);
             this._logger.info("Stored on " + statSubject + " the data " + JSON.stringify(currentEndpointStat)   );
             
             try{
