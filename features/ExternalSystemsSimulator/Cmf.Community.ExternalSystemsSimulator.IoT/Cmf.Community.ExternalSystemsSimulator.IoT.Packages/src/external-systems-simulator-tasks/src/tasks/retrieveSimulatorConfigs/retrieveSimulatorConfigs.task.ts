@@ -2,25 +2,25 @@ import { Task, System, TaskBase } from "@criticalmanufacturing/connect-iot-contr
 
 /** Default values for settings */
 export const SETTINGS_DEFAULTS: RetrieveSimulatorConfigsSettings = {
-	example: "Hello World",
+    example: "Hello World",
 };
 
 /**
  * @whatItDoes
  *
- * This task does something ... describe here
+ * Placeholder task for retrieving simulator configurations.
  *
  * @howToUse
  *
- * yada yada yada
+ * Not yet implemented.
  *
  * ### Inputs
  * * `any` : **activate** - Activate the task
  *
  * ### Outputs
  *
- * * `bool`  : ** success ** - Triggered when the the task is executed with success
- * * `Error` : ** error ** - Triggered when the task failed for some reason
+ * * `bool`  : **success** - Triggered when the task is executed with success
+ * * `Error` : **error** - Triggered when the task failed for some reason
  *
  * ### Settings
  * See {@see RetrieveSimulatorConfigsSettings}
@@ -28,18 +28,9 @@ export const SETTINGS_DEFAULTS: RetrieveSimulatorConfigsSettings = {
 @Task.Task()
 export class RetrieveSimulatorConfigsTask extends TaskBase implements RetrieveSimulatorConfigsSettings {
 
-    /** Accessor helper for untyped properties and output emitters. */
-    // [key: string]: any;
-
-    /** **Inputs** */
-
-
-    /** **Outputs** */
-
-
     /** Properties Settings */
-	/** Information about the example setting */
-	example: string;
+    /** Information about the example setting */
+    example: string;
 
     /**
      * When one or more input values is changed this will be triggered,
@@ -47,15 +38,8 @@ export class RetrieveSimulatorConfigsTask extends TaskBase implements RetrieveSi
      */
     public override async onChanges(changes: Task.Changes): Promise<void> {
         if (changes["activate"]) {
-            // It is advised to reset the activate to allow being reactivated without the value being different
             this.activate = undefined;
-
-            // ... code here
             this.success.emit(true);
-
-            // or
-            this._logger.error(`Something very wrong just happened! Log it!`);
-            this.error.emit(new Error ("Will stop processing, but Error output will be triggered with this value"));
         }
     }
 
@@ -76,8 +60,6 @@ export class RetrieveSimulatorConfigsTask extends TaskBase implements RetrieveSi
 // Add settings here
 /** RetrieveSimulatorConfigs Settings object */
 export interface RetrieveSimulatorConfigsSettings extends System.TaskDefaultSettings {
-	/** Information about the example setting */
-	example: string;
+    /** Information about the example setting */
+    example: string;
 }
-
-

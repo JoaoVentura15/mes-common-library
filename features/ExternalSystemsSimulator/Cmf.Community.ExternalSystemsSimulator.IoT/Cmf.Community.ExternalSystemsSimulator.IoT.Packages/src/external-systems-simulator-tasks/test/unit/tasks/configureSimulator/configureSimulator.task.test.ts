@@ -1,31 +1,35 @@
 import "reflect-metadata";
-import { Task } from "@criticalmanufacturing/connect-iot-controller-engine";
+import { Task, TYPES } from "@criticalmanufacturing/connect-iot-controller-engine";
 import EngineTestSuite from "@criticalmanufacturing/connect-iot-controller-engine/dist/test";
-// import { DataStoreMock } from "@criticalmanufacturing/connect-iot-controller-engine/dist/test/mocks/data-store.mock";
+import { DataStoreMock } from "@criticalmanufacturing/connect-iot-controller-engine/dist/test/mocks/data-store.mock";
 import * as chai from "chai";
 
 import {
     ConfigureSimulatorTask,
     ConfigureSimulatorSettings
 } from "../../../../src/tasks/configureSimulator/configureSimulator.task";
+import { EndpointConfig } from "../../../../src/common/model/EndpointConfig";
+import { RunningConfig } from "../../../../src/common/model/RunningConfig";
+import { RunningMode } from "../../../../src/common/model/RunningMode";
+import { StoredObjectStore } from "../../../../src/common/model/StoredObject";
 
 describe("ConfigureSimulator Task tests", () => {
 
-
-    // Optional: See container handling under configureSimulatorTestFactory
-    // let dataStoreMock: DataStoreMock;
+    let dataStoreMock: DataStoreMock;
     beforeEach(() => {
-        // dataStoreMock = new DataStoreMock();
+        dataStoreMock = new DataStoreMock();
+        StoredObjectStore.Initialize(dataStoreMock);
+        RunningConfig.Reset();
     });
 
-	// eslint-disable-next-line @typescript-eslint/ban-types
+    // eslint-disable-next-line @typescript-eslint/ban-types
     const configureSimulatorTestFactory = (settings: ConfigureSimulatorSettings | undefined, trigger: Function, validate: Function): void => {
 
         const taskDefinition = {
             class: ConfigureSimulatorTask,
             id: "0",
             settings: (settings || {
-				example: "Hello World",
+                example: "Hello World",
             } as ConfigureSimulatorSettings)
         };
 
@@ -42,15 +46,12 @@ describe("ConfigureSimulator Task tests", () => {
                     async onBeforeInit(): Promise<void> {
                         this["activate"] = new Task.Output<any>();
                         this._outputs.set("activate", this["activate"]);
-                        // Create other custom outputs (for the Mock task) here
                     }
 
-                    // Trigger the test
                     async onInit(): Promise<void> {
                         trigger(this._outputs);
                     }
 
-                    // Validate the results
                     async onChanges(changes: Task.Changes): Promise<void> {
                         validate(changes);
                     }
@@ -60,42 +61,63 @@ describe("ConfigureSimulator Task tests", () => {
             { sourceId: "1", outputName: `activate`, targetId: "0", inputName: "activate", },
             { sourceId: "0", outputName: `success`, targetId: "1", inputName: "success", },
             { sourceId: "0", outputName: `error`, targetId: "1", inputName: "error", },
-            // Add more links needed here...
         ],
         undefined,
         (containerId) => {
-            // Change what you need in the container
-            // Example:
-            // containerId.unbind(TYPES.System.PersistedDataStore);
-            // containerId.bind(TYPES.System.PersistedDataStore).toConstantValue(dataStoreMock);
+            containerId.unbind(TYPES.System.PersistedDataStore);
+            containerId.bind(TYPES.System.PersistedDataStore).toConstantValue(dataStoreMock);
         });
     };
-
-    /**
-     * Instructions about the tests
-     * It is assumed that there are two tasks:
-     *    0 - ConfigureSimulator Task
-     *    1 - Mockup task
-     *
-     * All Outputs of Mock task are connected to the inputs of the ConfigureSimulator task
-     * All Outputs of ConfigureSimulator Task are connected to the Mock task inputs
-     *
-     * You, as the tester developer, will trigger the outputs necessary for the ConfigureSimulator to be activated
-     * and check the changes to see if the ConfigureSimulator task sent you the correct values
-     *
-     * Note: This is just an example about how to unit test the task. Not mandatory to use this method!
-     */
 
     it("should get success when activated", (done) => {
         configureSimulatorTestFactory(undefined,
             (outputs: Map<string, Task.Output<any>>) => {
-                // Trigger an output
-                outputs.get("activate").emit(true);
+                outputs.get("activate")?.emit(true);
             }, (changes: Task.Changes) => {
-                // Validate the input
                 chai.expect(changes["success"].currentValue).to.equal(true);
-                // Report the test as a success
                 done();
             });
+    });
+
+    it("should allow switching RunningMode back to Full (0) and setting empty DefaultResponseBody", async () => {
+        const task = new ConfigureSimulatorTask();
+        (task as any)._dataStore = dataStoreMock;
+        (task as any)._logger = { info: () => {}, warning: () => {}, error: () => {}, debug: () => {} };
+
+        await (task as any)._configureSimulatorCallback(
+            "ExternalSystemsSimulator.Configure",
+            { RunningMode: RunningMode.NoStatistics, DefaultStatusCode: 202 },
+            () => {}
+        );
+        let cfg = await RunningConfig.Retrieve();
+        chai.expect(cfg.RunningMode).to.equal(RunningMode.NoStatistics);
+        chai.expect(cfg.DefaultStatusCode).to.equal(202);
+
+        await (task as any)._configureSimulatorCallback(
+            "ExternalSystemsSimulator.Configure",
+            { RunningMode: RunningMode.Full, DefaultResponseBody: "" },
+            () => {}
+        );
+        RunningConfig.Reset();
+        cfg = await RunningConfig.Retrieve();
+        chai.expect(cfg.RunningMode).to.equal(RunningMode.Full);
+        chai.expect(cfg.DefaultResponseBody).to.equal("");
+    });
+
+    it("should store endpoint configs under parsed endpoint key with _config suffix", async () => {
+        const task = new ConfigureSimulatorTask();
+        (task as any)._dataStore = dataStoreMock;
+        (task as any)._logger = { info: () => {}, warning: () => {}, error: () => {}, debug: () => {} };
+
+        await (task as any)._configureEndpointCallback(
+            "ExternalSystemsSimulator.Configure.orders",
+            { StatusCode: 201, BodyToSend: { ok: true } },
+            () => {}
+        );
+
+        const stored = await EndpointConfig.Retrieve<EndpointConfig>("orders");
+        chai.expect(stored).to.have.lengthOf(1);
+        chai.expect(stored?.[0].StatusCode).to.equal(201);
+        chai.expect(stored?.[0].Id).to.be.a("string");
     });
 });
