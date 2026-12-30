@@ -1,5 +1,3 @@
-import { StoredObject, StoredObjectConstructor } from "../model/StoredObject";
-
 export class ParseUtils {
 
     public static readonly prefix: string = "ExternalSystemsSimulator.";
@@ -23,45 +21,6 @@ export class ParseUtils {
             subsection: parts.length >= 3 ? parts[2] : undefined,
             extraData: parts.length >= 4 ? parts.slice(3) : undefined
         };
-    }
-
-    /**
-     * Retrieves entries for `store` using `type`'s static storage suffix and keeps only items
-     * matching `template`. Callers must pass the concrete subclass (e.g. `EndpointConfig`)
-     * so `Retrieve` uses the right suffix rather than `StoredObject`'s undefined suffix.
-     */
-    public static async GetMatchedFilteredList<T extends StoredObject<T>>(
-        type: StoredObjectConstructor<T>,
-        store: string,
-        template: Partial<T>
-    ): Promise<T[] | undefined> {
-        const storedList = await type.Retrieve(store);
-
-        if (!Array.isArray(storedList)) {
-            return undefined;
-        }
-
-        const filtered = this.keepMatches<T>(storedList, template);
-        return filtered.length > 0 ? filtered : undefined;
-    }
-
-    /**
-     * Retrieves entries for `store` using `type`'s static storage suffix and removes items
-     * matching `template`. Returns `undefined` when no entries remain (or none existed).
-     */
-    public static async GetUnmatchedFilteredList<T extends StoredObject<T>>(
-        type: StoredObjectConstructor<T>,
-        store: string,
-        template: Partial<T>
-    ): Promise<T[] | undefined> {
-        const storedList = await type.Retrieve(store);
-
-        if (!Array.isArray(storedList)) {
-            return undefined;
-        }
-
-        const filtered = this.removeMatches<T>(storedList, template);
-        return filtered.length > 0 ? filtered : undefined;
     }
 
     /**
@@ -112,11 +71,11 @@ export class ParseUtils {
         return true;
     }
 
-    public static removeMatches<T extends StoredObject<T>>(items: T[], template: Partial<T>): T[] {
+    public static removeMatches<T>(items: T[], template: Partial<T>): T[] {
         return items.filter(item => !this.matchesTemplate(item, template));
     }
 
-    public static keepMatches<T extends StoredObject<T>>(items: T[], template: Partial<T>): T[] {
+    public static keepMatches<T>(items: T[], template: Partial<T>): T[] {
         return items.filter(item => this.matchesTemplate(item, template));
     }
 }

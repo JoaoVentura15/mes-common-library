@@ -55,7 +55,7 @@ export class CleanConfigurationTask extends TaskBase implements CleanConfigurati
         } catch (error) {
             const err = error instanceof Error ? error : new Error(String(error));
             this._logger.error(`Failed to clear simulator: ${err.message}`);
-            reply?.({ error: err.message });
+            reply?.({ content: err.message });
         }
     };
 
@@ -70,7 +70,7 @@ export class CleanConfigurationTask extends TaskBase implements CleanConfigurati
             if (!endpoint) {
                 const message = `Invalid topic '${subject}': missing endpoint name`;
                 this._logger.warning(message);
-                reply?.({ error: message });
+                reply?.({ content: message });
                 return;
             }
 
@@ -82,26 +82,26 @@ export class CleanConfigurationTask extends TaskBase implements CleanConfigurati
                     case "Configuration": {
                         // Use StoreList instead of calling `.Store()` on the result because
                         // filtered results are plain Arrays (or undefined when empty).
-                        const remaining = await ParseUtils.GetUnmatchedFilteredList<EndpointConfig>(EndpointConfig, endpoint, filterTemplate);
+                        const remaining = await EndpointConfig.RetrieveUnmatched(endpoint, filterTemplate);
                         await EndpointConfig.StoreList(endpoint, remaining);
                         break;
                     }
                     case "Statistics": {
-                        const remaining = await ParseUtils.GetUnmatchedFilteredList<EndpointStatistic>(EndpointStatistic, endpoint, filterTemplate);
+                        const remaining = await EndpointStatistic.RetrieveUnmatched(endpoint, filterTemplate);
                         await EndpointStatistic.StoreList(endpoint, remaining);
                         break;
                     }
                     default: {
                         const message = `Unknown subsection '${sub}' in topic '${subject}'`;
                         this._logger.warning(message);
-                        reply?.({ error: message });
+                        reply?.({ content: message });
                         return;
                     }
                 }
             } else {
-                const remainingConfigs = await ParseUtils.GetUnmatchedFilteredList<EndpointConfig>(EndpointConfig, endpoint, filterTemplate);
+                const remainingConfigs = await EndpointConfig.RetrieveUnmatched(endpoint, filterTemplate);
                 await EndpointConfig.StoreList(endpoint, remainingConfigs);
-                const remainingStats = await ParseUtils.GetUnmatchedFilteredList<EndpointStatistic>(EndpointStatistic, endpoint, filterTemplate);
+                const remainingStats = await EndpointStatistic.RetrieveUnmatched(endpoint, filterTemplate);
                 await EndpointStatistic.StoreList(endpoint, remainingStats);
             }
 
@@ -109,7 +109,7 @@ export class CleanConfigurationTask extends TaskBase implements CleanConfigurati
         } catch (error) {
             const err = error instanceof Error ? error : new Error(String(error));
             this._logger.error(`Failed to clear endpoint on subject '${subject}': ${err.message}`);
-            reply?.({ error: err.message });
+            reply?.({ content: err.message });
         }
     };
 

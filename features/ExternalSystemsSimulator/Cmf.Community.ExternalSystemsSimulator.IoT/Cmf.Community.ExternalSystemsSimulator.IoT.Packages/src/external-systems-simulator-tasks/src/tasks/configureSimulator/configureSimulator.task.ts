@@ -64,7 +64,7 @@ export class ConfigureSimulatorTask extends TaskBase implements ConfigureSimulat
         } catch (error) {
             const err = error instanceof Error ? error : new Error(String(error));
             this._logger.error(`Failed to configure simulator: ${err.message}`);
-            reply?.({ error: err.message });
+            reply?.({ content: err.message });
         }
     };
 
@@ -80,7 +80,7 @@ export class ConfigureSimulatorTask extends TaskBase implements ConfigureSimulat
             if (!endpoint) {
                 const message = `Invalid topic '${subject}': missing endpoint name`;
                 this._logger.warning(message);
-                reply?.({ error: message });
+                reply?.({ content: message });
                 return;
             }
 
@@ -100,7 +100,7 @@ export class ConfigureSimulatorTask extends TaskBase implements ConfigureSimulat
         } catch (error) {
             const err = error instanceof Error ? error : new Error(String(error));
             this._logger.error(`Failed to configure endpoint on subject '${subject}': ${err.message}`);
-            reply?.({ error: err.message });
+            reply?.({ content: err.message });
         }
     };
 

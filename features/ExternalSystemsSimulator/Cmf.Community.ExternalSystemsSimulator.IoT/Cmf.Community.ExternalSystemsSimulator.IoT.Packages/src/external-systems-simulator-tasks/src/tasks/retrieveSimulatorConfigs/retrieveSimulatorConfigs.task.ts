@@ -4,6 +4,7 @@ import { RunningConfig } from "../../common/model/RunningConfig";
 import { ParseUtils } from "../../common/utilities/parseUtils";
 import { EndpointConfig } from "../../common/model/EndpointConfig";
 import { EndpointStatistic } from "../../common/model/EndpointStatistics";
+import { StoredObjectStore } from "../../common/model/StoredObject";
 
 /** Default values for settings */
 export const SETTINGS_DEFAULTS: RetrieveSimulatorConfigsSettings = {
@@ -13,11 +14,13 @@ export const SETTINGS_DEFAULTS: RetrieveSimulatorConfigsSettings = {
 /**
  * @whatItDoes
  *
- * Placeholder task for retrieving simulator configurations.
+ * Listens on message bus topics to retrieve the global simulator running configuration and per-endpoint configurations and statistics.
  *
  * @howToUse
  *
- * Not yet implemented.
+ * Send a request to `ExternalSystemsSimulator.Retrieve` to retrieve the global `RunningConfig`, or to
+ * `ExternalSystemsSimulator.Retrieve.<endpoint>[.Configuration|.Statistics]` with an optional filter payload
+ * to retrieve matching endpoint configurations and/or statistics.
  *
  * ### Inputs
  * * `any` : **activate** - Activate the task
@@ -33,47 +36,76 @@ export const SETTINGS_DEFAULTS: RetrieveSimulatorConfigsSettings = {
 @Task.Task()
 export class RetrieveSimulatorConfigsTask extends TaskBase implements RetrieveSimulatorConfigsSettings {
 
-    private readonly _retrieveSimulatorCallback: MessageBusCallback<any> = async (subject, filter, reply) => {
-        reply({ content: RunningConfig.Retrieve() });
-    }
-
-    private readonly _retrieveEndpointCallback: MessageBusCallback<any> = async (subject, filter, reply) => {
-        const parsedTopic = ParseUtils.ParseTopic(subject);
-        const sub = parsedTopic?.subsection;
-
-        let replyToSend = {};
-        
-        var configList : EndpointConfig[] = [];
-        let statList : EndpointStatistic[] = [];
-        
-        switch(sub){
-            case "Configuration":
-                configList = await EndpointConfig.Retrieve(subject);
-                replyToSend = filter ? configList?.filter(x => ParseUtils.matchesTemplate(x, filter)) : configList;
-                break;
-            case "Statistics":
-                statList = await EndpointStatistic.Retrieve(subject);
-                replyToSend = filter ? statList?.filter(x => ParseUtils.matchesTemplate(x, filter)) : statList;
-                break;
-            default:
-                let configToMatch = filter?.EndpointConfig;
-                let statToMatch = filter?.EndpointStatistic;
-
-                configList = await EndpointConfig.Retrieve(subject);
-             statList = await EndpointStatistic.Retrieve(subject);
-
-                replyToSend = {
-                    EndpointConfig: configToMatch ? configList?.filter(x => ParseUtils.matchesTemplate(x, configToMatch)) : configList,
-                    EndpointStatistic: statToMatch ? statList?.filter(x => ParseUtils.matchesTemplate(x, statToMatch)) : statList
-                };
-        } 
-
-        reply({ content: replyToSend });
-    }
-
     /** Properties Settings */
     /** Information about the example setting */
     example: string;
+
+    private readonly _retrieveSimulatorCallback: MessageBusCallback<any> = async (subject, filter, reply) => {
+        try {
+            this._logger.info(`Received message on subject: ${subject} with filter: ${JSON.stringify(filter)}`);
+
+            const runningConfig = await RunningConfig.Retrieve();
+            reply?.({ content: runningConfig });
+        } catch (error) {
+            const err = error instanceof Error ? error : new Error(String(error));
+            this._logger.error(`Failed to retrieve simulator config: ${err.message}`);
+            reply?.({ content: err.message });
+        }
+    };
+
+    private readonly _retrieveEndpointCallback: MessageBusCallback<any> = async (subject, filter, reply) => {
+        try {
+            this._logger.info(`Received message on subject: ${subject} with filter: ${JSON.stringify(filter)}`);
+
+            const parsedTopic = ParseUtils.ParseTopic(subject);
+            const endpoint = parsedTopic?.endpoint;
+            const sub = parsedTopic?.subsection;
+
+            if (!endpoint) {
+                const message = `Invalid topic '${subject}': missing endpoint name`;
+                this._logger.warning(message);
+                reply?.({ content: message });
+                return;
+            }
+
+            let replyToSend: any;
+
+            if (sub) {
+                switch (sub) {
+                    case "Configuration": {
+                        replyToSend = await EndpointConfig.RetrieveMatched(endpoint, filter);
+                        break;
+                    }
+                    case "Statistics": {
+                        replyToSend = await EndpointStatistic.RetrieveMatched(endpoint, filter);
+                        break;
+                    }
+                    default: {
+                        const message = `Unknown subsection '${sub}' in topic '${subject}'`;
+                        this._logger.warning(message);
+                        reply?.({ content: message });
+                        return;
+                    }
+                }
+            } else {
+                const [endpointConfigs, endpointStatistics] = await Promise.all([
+                    EndpointConfig.RetrieveMatched(endpoint, filter?.EndpointConfig),
+                    EndpointStatistic.RetrieveMatched(endpoint, filter?.EndpointStatistic)
+                ]);
+
+                replyToSend = {
+                    EndpointConfig: endpointConfigs,
+                    EndpointStatistic: endpointStatistics
+                };
+            }
+
+            reply?.({ content: replyToSend });
+        } catch (error) {
+            const err = error instanceof Error ? error : new Error(String(error));
+            this._logger.error(`Failed to retrieve endpoint data on subject '${subject}': ${err.message}`);
+            reply?.({ content: err.message });
+        }
+    };
 
     /**
      * When one or more input values is changed this will be triggered,
@@ -90,8 +122,11 @@ export class RetrieveSimulatorConfigsTask extends TaskBase implements RetrieveSi
     public override async onBeforeInit(): Promise<void> {
     }
 
+    /** Initialize this task, register any event handler, etc */
     public override async onInit(): Promise<void> {
         this.sanitizeSettings(SETTINGS_DEFAULTS);
+
+        StoredObjectStore.Initialize(this._dataStore);
 
         this._messageBus.subscribe("ExternalSystemsSimulator.Retrieve", this._retrieveSimulatorCallback);
         this._messageBus.subscribe("ExternalSystemsSimulator.Retrieve.>", this._retrieveEndpointCallback);

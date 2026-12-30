@@ -1,4 +1,5 @@
 import { DataStoreLocation, System } from "@criticalmanufacturing/connect-iot-controller-engine";
+import { ParseUtils } from "../utilities/parseUtils";
 
 export class StoredObjectStore {
     private static s_dataStore: System.DataStore | undefined;
@@ -16,21 +17,7 @@ export class StoredObjectStore {
     }
 }
 
-/**
- * Structural interface describing the **static side** of a `StoredObject` subclass.
- * There is no standalone class implementing this interface — any subclass of `StoredObject`
- * that defines `static suffix` (such as `EndpointConfig` or `EndpointStatistic`) satisfies it
- * automatically when passed as a value (e.g. `ParseUtils.GetUnmatchedFilteredList(EndpointConfig, ...)`).
- *
- * This lets shared utilities call `type.Retrieve(...)` / `type.StoreList(...)` with the
- * subclass's `suffix` instead of calling `StoredObject.Retrieve(...)` where `suffix` is `undefined`.
- */
-export interface StoredObjectConstructor<T extends StoredObject<T>> {
-    suffix: string;
-    getStoreIdentifier(subject: string): string;
-    Retrieve<U extends StoredObject<U> = T>(subject: string): Promise<U[] | undefined>;
-    StoreList<U extends StoredObject<U> = T>(subject: string, items: U[] | undefined): Promise<void>;
-}
+type StoredObjectConstructor<U extends StoredObject<U>> = (abstract new (...args: any[]) => U) & typeof StoredObject;
 
 export abstract class StoredObject<T = any> {
     static suffix: string;
@@ -42,7 +29,9 @@ export abstract class StoredObject<T = any> {
         return subject + this.suffix;
     }
 
-    static async RetrieveAll<U extends StoredObject<U>>(): Promise<[string, U[]][]> {
+    static async RetrieveAll<U extends StoredObject<U>>(
+        this: StoredObjectConstructor<U>
+    ): Promise<[string, U[]][]> {
         if (!this.suffix) {
             throw new Error(`Storage suffix is not defined on '${this.name}'.`);
         }
@@ -57,7 +46,10 @@ export abstract class StoredObject<T = any> {
         );
     }
 
-    static async Retrieve<U extends StoredObject<U>>(subject: string): Promise<U[] | undefined> {
+    static async Retrieve<U extends StoredObject<U>>(
+        this: StoredObjectConstructor<U>,
+        subject: string
+    ): Promise<U[] | undefined> {
         const result = await StoredObjectStore.DataStore.retrieve(
             this.getStoreIdentifier(subject),
             undefined
@@ -66,7 +58,53 @@ export abstract class StoredObject<T = any> {
         return Array.isArray(result) ? result as U[] : undefined;
     }
 
-    static async StoreList<U extends StoredObject<U>>(subject: string, items: U[] | undefined): Promise<void> {
+    /**
+     * Retrieves entries for `subject` using this subclass's storage suffix and keeps only items
+     * matching `template`. Returns all stored items when `template` is omitted/null/empty string,
+     * or `undefined` when no entries exist for `subject`.
+     */
+    static async RetrieveMatched<U extends StoredObject<U>>(
+        this: StoredObjectConstructor<U>,
+        subject: string,
+        template?: Partial<U>
+    ): Promise<U[] | undefined> {
+        const storedList = await this.Retrieve(subject);
+
+        if (!Array.isArray(storedList)) {
+            return undefined;
+        }
+
+        if (template === undefined || template === null || (template as unknown) === "") {
+            return storedList;
+        }
+
+        return ParseUtils.keepMatches<U>(storedList, template);
+    }
+
+    /**
+     * Retrieves entries for `subject` using this subclass's storage suffix and removes items
+     * matching `template`. Returns `undefined` when no entries remain (or none existed).
+     */
+    static async RetrieveUnmatched<U extends StoredObject<U>>(
+        this: StoredObjectConstructor<U>,
+        subject: string,
+        template: Partial<U>
+    ): Promise<U[] | undefined> {
+        const storedList = await this.Retrieve(subject);
+
+        if (!Array.isArray(storedList)) {
+            return undefined;
+        }
+
+        const filtered = ParseUtils.removeMatches<U>(storedList, template);
+        return filtered.length > 0 ? filtered : undefined;
+    }
+
+    static async StoreList<U extends StoredObject<U>>(
+        this: StoredObjectConstructor<U>,
+        subject: string,
+        items: U[] | undefined
+    ): Promise<void> {
         // Storing `undefined` deletes the key in Connect IoT's DataStore implementation.
         await StoredObjectStore.DataStore.store(
             this.getStoreIdentifier(subject),
