@@ -1,6 +1,6 @@
 {
   "packageId": "Cmf.Community.ExternalSystemsSimulator.IoT",
-  "version": "11361.0.0",
+  "version": "11361.1.0",
   "description": "Cmf Custom Community Cmf.Community.ExternalSystemsSimulator.IoT Package",
   "packageType": "Generic",
   "isInstallable": true,
@@ -8,7 +8,11 @@
   "dependencies": [
     {
       "id": "Cmf.Community.ExternalSystemsSimulator.IoT.Data",
-      "version":  "11361.0.0"
+      "version": "11361.1.0"
+    },
+    {
+      "id": "Cmf.Community.ExternalSystemsSimulator.IoT.Tasks",
+      "version": "11361.1.0"
     }
   ],
   "contentToPack": [

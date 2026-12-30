@@ -1,6 +1,6 @@
 {
   "packageId": "Cmf.Community.ExternalSystemsSimulator",
-  "version": "11361.0.0",
+  "version": "11361.1.0",
   "description": "This package deploys Critical Manufacturing Community Customization",
   "packageType": "Root",
   "isInstallable": true,
@@ -17,7 +17,7 @@
       "mandatory": false
     },{
       "id": "Cmf.Community.ExternalSystemsSimulator.IoT",
-      "version": "11361.0.0"
+      "version": "11361.1.0"
     }
   ],
   "testPackages": []
