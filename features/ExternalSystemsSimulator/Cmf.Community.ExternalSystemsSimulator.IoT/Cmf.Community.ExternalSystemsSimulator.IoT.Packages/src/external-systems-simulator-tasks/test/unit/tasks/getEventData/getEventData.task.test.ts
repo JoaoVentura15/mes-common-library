@@ -1,31 +1,32 @@
 import "reflect-metadata";
-import { Task } from "@criticalmanufacturing/connect-iot-controller-engine";
+import { Task, TYPES } from "@criticalmanufacturing/connect-iot-controller-engine";
 import EngineTestSuite from "@criticalmanufacturing/connect-iot-controller-engine/dist/test";
-// import { DataStoreMock } from "@criticalmanufacturing/connect-iot-controller-engine/dist/test/mocks/data-store.mock";
+import { DataStoreMock } from "@criticalmanufacturing/connect-iot-controller-engine/dist/test/mocks/data-store.mock";
 import * as chai from "chai";
 
 import {
     GetEventDataTask,
     GetEventDataSettings
 } from "../../../../src/tasks/getEventData/getEventData.task";
+import { EndpointConfig } from "../../../../src/common/model/EndpointConfig";
+import { StoredObjectStore } from "../../../../src/common/model/StoredObject";
 
 describe("GetEventData Task tests", () => {
 
-
-    // Optional: See container handling under getEventDataTestFactory
-    // let dataStoreMock: DataStoreMock;
+    let dataStoreMock: DataStoreMock;
     beforeEach(() => {
-        // dataStoreMock = new DataStoreMock();
+        dataStoreMock = new DataStoreMock();
+        StoredObjectStore.Initialize(dataStoreMock);
     });
 
-	// eslint-disable-next-line @typescript-eslint/ban-types
+    // eslint-disable-next-line @typescript-eslint/ban-types
     const getEventDataTestFactory = (settings: GetEventDataSettings | undefined, trigger: Function, validate: Function): void => {
 
         const taskDefinition = {
             class: GetEventDataTask,
             id: "0",
             settings: (settings || {
-				example: "Hello World",
+                example: "Hello World",
             } as GetEventDataSettings)
         };
 
@@ -42,15 +43,14 @@ describe("GetEventData Task tests", () => {
                     async onBeforeInit(): Promise<void> {
                         this["activate"] = new Task.Output<any>();
                         this._outputs.set("activate", this["activate"]);
-                        // Create other custom outputs (for the Mock task) here
+                        this["eventRawData"] = new Task.Output<any>();
+                        this._outputs.set("eventRawData", this["eventRawData"]);
                     }
 
-                    // Trigger the test
                     async onInit(): Promise<void> {
                         trigger(this._outputs);
                     }
 
-                    // Validate the results
                     async onChanges(changes: Task.Changes): Promise<void> {
                         validate(changes);
                     }
@@ -58,43 +58,54 @@ describe("GetEventData Task tests", () => {
             }
         ], [
             { sourceId: "1", outputName: `activate`, targetId: "0", inputName: "activate", },
+            { sourceId: "1", outputName: `eventRawData`, targetId: "0", inputName: "eventRawData", },
+            { sourceId: "0", outputName: `runningEndpointConfig`, targetId: "1", inputName: "runningEndpointConfig", },
+            { sourceId: "0", outputName: `outRequestId`, targetId: "1", inputName: "outRequestId", },
             { sourceId: "0", outputName: `success`, targetId: "1", inputName: "success", },
             { sourceId: "0", outputName: `error`, targetId: "1", inputName: "error", },
-            // Add more links needed here...
         ],
         undefined,
         (containerId) => {
-            // Change what you need in the container
-            // Example:
-            // containerId.unbind(TYPES.System.PersistedDataStore);
-            // containerId.bind(TYPES.System.PersistedDataStore).toConstantValue(dataStoreMock);
+            containerId.unbind(TYPES.System.PersistedDataStore);
+            containerId.bind(TYPES.System.PersistedDataStore).toConstantValue(dataStoreMock);
         });
     };
 
-    /**
-     * Instructions about the tests
-     * It is assumed that there are two tasks:
-     *    0 - GetEventData Task
-     *    1 - Mockup task
-     *
-     * All Outputs of Mock task are connected to the inputs of the GetEventData task
-     * All Outputs of GetEventData Task are connected to the Mock task inputs
-     *
-     * You, as the tester developer, will trigger the outputs necessary for the GetEventData to be activated
-     * and check the changes to see if the GetEventData task sent you the correct values
-     *
-     * Note: This is just an example about how to unit test the task. Not mandatory to use this method!
-     */
+    it("should get success and interpolate configured endpoint response", (done) => {
+        EndpointConfig.StoreList("orders", [
+            new EndpointConfig({ StatusCode: 201, BodyToSend: { id: "{{orderId}}" } })
+        ]).then(() => {
+            getEventDataTestFactory(undefined,
+                (outputs: Map<string, Task.Output<any>>) => {
+                    outputs.get("eventRawData")?.emit({
+                        event: { Name: "orders", ExtendedData: "" },
+                        values: [
+                            { property: { Name: "MessageBody" }, value: { orderId: "ORD-9" } },
+                            { property: { Name: "RequestId" }, value: "req-9" }
+                        ]
+                    });
+                    outputs.get("activate")?.emit(true);
+                }, (changes: Task.Changes) => {
+                    if (changes["success"]) {
+                        try {
+                            chai.expect(changes["success"].currentValue).to.equal(true);
+                            chai.expect(changes["outRequestId"].currentValue).to.equal("req-9");
+                            chai.expect(changes["runningEndpointConfig"].currentValue.BodyToSend).to.deep.equal({ id: "ORD-9" });
+                            done();
+                        } catch (err) {
+                            done(err);
+                        }
+                    }
+                });
+        });
+    });
 
-    it("should get success when activated", (done) => {
+    it("should emit error when eventRawData is missing", (done) => {
         getEventDataTestFactory(undefined,
             (outputs: Map<string, Task.Output<any>>) => {
-                // Trigger an output
-                outputs.get("activate").emit(true);
+                outputs.get("activate")?.emit(true);
             }, (changes: Task.Changes) => {
-                // Validate the input
-                chai.expect(changes["success"].currentValue).to.equal(true);
-                // Report the test as a success
+                chai.expect(changes["error"].currentValue).to.be.instanceOf(Error);
                 done();
             });
     });

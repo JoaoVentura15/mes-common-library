@@ -1,17 +1,17 @@
 import { Task, System, TaskBase } from "@criticalmanufacturing/connect-iot-controller-engine";
+import { Cmf } from "cmf-lbos";
 import { EndpointConfig } from "../../common/model/EndpointConfig";
 import { Action } from "../../common/model/Action";
 import { CustomExtendedData } from "../../common/model/CustomExtendedData";
-import { Cmf } from "cmf-lbos";
+import { StoredObjectStore } from "../../common/model/StoredObject";
+import { InterpolationUtilities } from "../../common/utilities/interpolationUtilities";
+
+import GetObjectByNameInput = Cmf.Foundation.BusinessOrchestration.GenericServiceManagement.InputObjects.GetObjectByNameInput;
 
 /** Default values for settings */
 export const SETTINGS_DEFAULTS: GetEventDataSettings = {
-	example: "Hello World",
+    example: "Hello World",
 };
-
-import GetObjectByNameInput = Cmf.Foundation.BusinessOrchestration.GenericServiceManagement.InputObjects.GetObjectByNameInput;
-import { DataStoreLocation } from "@criticalmanufacturing/connect-iot-controller-engine";
-import { InterpolationUtilities } from "../../common/utilities/interpolationUtilities";
 
 /**
  * @whatItDoes
@@ -30,7 +30,7 @@ import { InterpolationUtilities } from "../../common/utilities/interpolationUtil
  * ### Inputs
  * * `String` : **RequestId** - Automation Event Request Id
  * * `Object` : **EventRawData** - Event raw data to be processed
- * * `any` : **activate** - Activate the task 
+ * * `any` : **activate** - Activate the task
  *
  * ### Outputs
  * * `String` : **RequestId** - Automation Event Request Id
@@ -39,9 +39,9 @@ import { InterpolationUtilities } from "../../common/utilities/interpolationUtil
  * * `Object` : **RunningEndpointConfig** - Current running endpoint configuration
  * * `bool` : **NoActionToExecute** - Indicates if there are no actions to be executed
  * * `Object` : **Actions** - Actions to be executed
- * 
- * * `bool`  : ** success ** - Triggered when the the task is executed with success
- * * `Error` : ** error ** - Triggered when the task failed for some reason
+ *
+ * * `bool`  : **success** - Triggered when the task is executed with success
+ * * `Error` : **error** - Triggered when the task failed for some reason
  *
  * ### Settings
  * See {@see GetEventDataSettings}
@@ -49,109 +49,141 @@ import { InterpolationUtilities } from "../../common/utilities/interpolationUtil
 @Task.Task()
 export class GetEventDataTask extends TaskBase implements GetEventDataSettings {
 
-    /** Accessor helper for untyped properties and output emitters. */
-    // [key: string]: any;
-
     /** **Inputs** */
-	/** Request Id */
-	public inRequestId: string = "";
-	/** EventRawData */
-	public eventRawData: object = null;
+    /** Request Id */
+    public inRequestId: string = "";
+    /** EventRawData */
+    public eventRawData: object | null = null;
 
     /** **Outputs** */
-	/** RequestId */
-	public outRequestId: Task.Output<string> = new Task.Output<string>();
-	/** Subject */
-	public subject: Task.Output<string> = new Task.Output<string>();
-	/** Body */
-	public body: Task.Output<object> = new Task.Output<object>();
-	/** RunningEndpointConfig */
-	public runningEndpointConfig: Task.Output<object> = new Task.Output<object>();
-	/** NoActionToExecute */
-	public noActionToExecute: Task.Output<boolean> = new Task.Output<boolean>();
-	/** Actions */
-	public actions: Task.Output<object> = new Task.Output<object>();
+    /** RequestId */
+    public outRequestId: Task.Output<string> = new Task.Output<string>();
+    /** Subject */
+    public subject: Task.Output<string> = new Task.Output<string>();
+    /** Body */
+    public body: Task.Output<object> = new Task.Output<object>();
+    /** RunningEndpointConfig */
+    public runningEndpointConfig: Task.Output<object | undefined> = new Task.Output<object | undefined>();
+    /** NoActionToExecute */
+    public noActionToExecute: Task.Output<boolean> = new Task.Output<boolean>();
+    /** Actions */
+    public actions: Task.Output<object | undefined> = new Task.Output<object | undefined>();
 
     /** Properties Settings */
-	/** Information about the example setting */
-	example: string;
+    /** Information about the example setting */
+    example: string;
 
     /**
      * When one or more input values is changed this will be triggered,
      * @param changes Task changes
      */
     public override async onChanges(changes: Task.Changes): Promise<void> {
-        if (changes["activate"]) {
-            // It is advised to reset the activate to allow being reactivated without the value being different
-            this.activate = undefined;
+        if (!changes["activate"]) {
+            return;
+        }
 
-            var eventData : any = this.eventRawData;    
-            
-            if(!eventData){
+        this.activate = undefined;
+
+        try {
+            const eventData: any = this.eventRawData;
+
+            if (!eventData) {
                 this._logger.error(`Event raw data is missing!`);
                 this.error.emit(new Error("Event raw data is missing!"));
                 return;
             }
-        
-            var subjectName = eventData.event.Name;
-            var messageBody = eventData.values.find((y: { property: { Name: string; }; }) => y.property.Name === "MessageBody").value;
-            var extendedData : CustomExtendedData = JSON.parse(eventData?.event?.ExtendedData) as CustomExtendedData;
-            var actions : Action[];
-            var endpointConfigList = await this._dataStore.retrieve(subjectName, undefined) as EndpointConfig[]
-            var endpointConfig : EndpointConfig = undefined;
-            var requestId = this.inRequestId;
 
-            if (!requestId){
-                requestId  = eventData.values.find((y: { property: { Name: string; }; }) => y.property.Name === "RequestId").value;
-            }           
-            
-            if(endpointConfigList){
-                endpointConfig = endpointConfigList.pop();
-                await this._dataStore.store(subjectName, endpointConfigList.length > 0 ? endpointConfigList : undefined, DataStoreLocation.Persistent);
+            const subjectName: string | undefined = eventData.event?.Name;
+            if (!subjectName) {
+                throw new Error("Event raw data is missing event.Name");
             }
 
-            if(!endpointConfig && extendedData){
-                if(extendedData.DocumentName){
-                    //Get Document Id
+            const values: Array<{ property?: { Name?: string }; value?: any }> = Array.isArray(eventData.values)
+                ? eventData.values
+                : [];
+            const messageBody = values.find((y) => y.property?.Name === "MessageBody")?.value;
 
-                    var getInput = new GetObjectByNameInput();
+            // ExtendedData arrives as a JSON string in live events, but tolerate already-parsed objects
+            // and ignore empty strings instead of throwing inside JSON.parse.
+            let extendedData: CustomExtendedData | undefined;
+            const rawExtendedData = eventData.event?.ExtendedData;
+            if (typeof rawExtendedData === "string" && rawExtendedData.trim().length > 0) {
+                extendedData = JSON.parse(rawExtendedData) as CustomExtendedData;
+            } else if (rawExtendedData && typeof rawExtendedData === "object") {
+                extendedData = rawExtendedData as CustomExtendedData;
+            }
+
+            let endpointConfig: EndpointConfig | undefined = undefined;
+            let requestId = this.inRequestId;
+
+            if (!requestId) {
+                requestId = values.find((y) => y.property?.Name === "RequestId")?.value ?? "";
+            }
+
+            // Consume one queued endpoint config (LIFO via pop) and persist the remainder;
+            // StoreList deletes the key automatically when the array becomes empty.
+            const endpointConfigList = await EndpointConfig.Retrieve<EndpointConfig>(subjectName);
+            if (Array.isArray(endpointConfigList) && endpointConfigList.length > 0) {
+                const rawConfig = endpointConfigList.pop();
+                endpointConfig = rawConfig ? new EndpointConfig(rawConfig) : undefined;
+                await EndpointConfig.StoreList(subjectName, endpointConfigList);
+            }
+
+            if (!endpointConfig && extendedData) {
+                if (extendedData.DocumentName) {
+                    const getInput = new GetObjectByNameInput();
                     getInput.Name = extendedData.DocumentName;
                     getInput.Type = "Cmf.Foundation.BusinessObjects.Document";
 
-                    var document = (await this._systemAPI.call(getInput) as any).Instance;
+                    const document = (await this._systemAPI.call(getInput) as any)?.Instance;
+                    if (!document?.Id) {
+                        throw new Error(`Document '${extendedData.DocumentName}' was not found`);
+                    }
 
-                    //Get Document data
-                    var DownloadDocumentStreamingInput = Cmf.Services.GenericServiceManagement.DownloadDocumentStreamingInput;
-                    
-                    var serviceInput : any = {};
+                    const DownloadDocumentStreamingInput = Cmf.Services.GenericServiceManagement.DownloadDocumentStreamingInput;
+
+                    // `_systemAPI.call` reads HTTP routing metadata off `input.constructor`; build a
+                    // lightweight descriptor appending the resolved document Id to the streaming URL.
+                    const serviceInput: any = {};
                     serviceInput["constructor"] = {
                         "_CMFInternal_HTTPMethod": DownloadDocumentStreamingInput._CMFInternal_HTTPMethod,
-                        "_CMFInternal_URLSuffix": DownloadDocumentStreamingInput._CMFInternal_URLSuffix + "/" + document.Id 
-                    }    
+                        "_CMFInternal_URLSuffix": DownloadDocumentStreamingInput._CMFInternal_URLSuffix + "/" + document.Id
+                    };
 
-                    extendedData = await this._systemAPI.call(serviceInput) as any;
-                } 
-                
-                if(extendedData?.DefaultBody || extendedData?.DefaultStatusCode || extendedData.DefaultActions ){
-                    endpointConfig = {
-                        Id: requestId,
+                    extendedData = await this._systemAPI.call(serviceInput) as unknown as CustomExtendedData | undefined;
+                }
+
+                if (
+                    extendedData && (
+                        extendedData.DefaultBody !== undefined ||
+                        extendedData.DefaultStatusCode !== undefined ||
+                        extendedData.DefaultActions !== undefined
+                    )
+                ) {
+                    endpointConfig = new EndpointConfig({
+                        Id: requestId || undefined,
                         BodyToSend: extendedData.DefaultBody,
-                        StatusCode: extendedData.DefaultStatusCode,  
-                        ActionsToExecute: extendedData.DefaultActions          
-                    } as EndpointConfig;
+                        StatusCode: extendedData.DefaultStatusCode,
+                        ActionsToExecute: extendedData.DefaultActions
+                    });
                 }
             }
 
-            endpointConfig = InterpolationUtilities.interpolateObject(endpointConfig, messageBody);
-            
-            if(endpointConfig?.ActionsToExecute){
-                actions = endpointConfig.ActionsToExecute;
-            }        
+            // Interpolate only the payload/action fields rather than the whole EndpointConfig
+            // so the class instance and metadata fields stay intact.
+            if (endpointConfig && messageBody && typeof messageBody === "object") {
+                if (endpointConfig.BodyToSend !== undefined) {
+                    endpointConfig.BodyToSend = InterpolationUtilities.interpolateObject(endpointConfig.BodyToSend, messageBody);
+                }
+                if (endpointConfig.ActionsToExecute !== undefined) {
+                    endpointConfig.ActionsToExecute = InterpolationUtilities.interpolateObject(endpointConfig.ActionsToExecute, messageBody);
+                }
+            }
 
-            // emit output during execution: outputs.output1.emit("something");            
-            
-            if(actions && actions.length > 0){
-                this.actions.emit(actions);    
+            const actions: Action[] | undefined = endpointConfig?.ActionsToExecute;
+
+            if (actions && actions.length > 0) {
+                this.actions.emit(actions);
             } else {
                 this.noActionToExecute.emit(true);
                 this.actions.emit(undefined);
@@ -163,6 +195,10 @@ export class GetEventDataTask extends TaskBase implements GetEventDataSettings {
             this.runningEndpointConfig.emit(endpointConfig);
 
             this.success.emit(true);
+        } catch (error) {
+            const err = error instanceof Error ? error : new Error(String(error));
+            this._logger.error(`Failed to process event data: ${err.message}`);
+            this.error.emit(err);
         }
     }
 
@@ -173,6 +209,7 @@ export class GetEventDataTask extends TaskBase implements GetEventDataSettings {
     /** Initialize this task, register any event handler, etc */
     public override async onInit(): Promise<void> {
         this.sanitizeSettings(SETTINGS_DEFAULTS);
+        StoredObjectStore.Initialize(this._dataStore);
     }
 
     /** Cleanup internal data, unregister any event handler, etc */
@@ -183,8 +220,6 @@ export class GetEventDataTask extends TaskBase implements GetEventDataSettings {
 // Add settings here
 /** GetEventData Settings object */
 export interface GetEventDataSettings extends System.TaskDefaultSettings {
-	/** Information about the example setting */
-	example: string;
+    /** Information about the example setting */
+    example: string;
 }
-
-
